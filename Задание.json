@@ -1,0 +1,853 @@
+{
+  "bot_documentation": {
+    "title": "Salon Scheduler Bot - Logic and Structure",
+    "version": "1.0",
+    
+    "architecture": {
+      "levels": {
+        "level_1": {
+          "name": "User Level",
+          "description": "Telegram interface"
+        },
+        "level_2": {
+          "name": "Bot Logic Level",
+          "description": "Command processing and states"
+        },
+        "level_3": {
+          "name": "Data Level",
+          "description": "Google Sheets"
+        }
+      },
+      
+      "components": {
+        "A": {
+          "name": "Table Scanner",
+          "functions": [
+            "Read table headers",
+            "Find all dates",
+            "Determine salon locations",
+            "Build structure map"
+          ]
+        },
+        "B": {
+          "name": "User Manager",
+          "functions": [
+            "Identify employee",
+            "Check presence in table",
+            "Find employee row"
+          ]
+        },
+        "C": {
+          "name": "State Machine",
+          "functions": [
+            "Track user step",
+            "Remember selected values",
+            "Manage state transitions"
+          ]
+        },
+        "D": {
+          "name": "Shift Writer",
+          "functions": [
+            "Check cell availability",
+            "Write time to table",
+            "Return result"
+          ]
+        },
+        "E": {
+          "name": "Report Generator",
+          "functions": [
+            "Format shift lists",
+            "Calculate statistics",
+            "Format output"
+          ]
+        }
+      }
+    },
+    
+    "workflows": {
+      "stage_1_bot_startup": {
+        "name": "Bot Startup",
+        "steps": [
+          {
+            "step": 1,
+            "action": "Initialize connection",
+            "details": [
+              "Connect to Telegram API",
+              "Connect to Google Sheets",
+              "Check table availability"
+            ]
+          },
+          {
+            "step": 2,
+            "action": "Scan structure",
+            "details": [
+              "Read header row",
+              "Find all date cells (format: DD.MM)",
+              "For each date determine: column, related salons, salon columns"
+            ]
+          },
+          {
+            "step": 3,
+            "action": "Build map",
+            "example": {
+              "16.03": {
+                "Сохо": "AD",
+                "Луб": "AF"
+              }
+            }
+          },
+          {
+            "step": 4,
+            "action": "Save to memory",
+            "details": "Map stored in RAM, ready for use"
+          },
+          {
+            "step": 5,
+            "action": "Notify admin",
+            "message": "Bot started, found X dates"
+          }
+        ]
+      },
+      
+      "stage_2_user_identification": {
+        "name": "User Identification",
+        "trigger": "/start command",
+        "steps": [
+          {
+            "step": 1,
+            "action": "Get data",
+            "example": "valera_real"
+          },
+          {
+            "step": 2,
+            "action": "Format",
+            "result": "@valera_real"
+          },
+          {
+            "step": 3,
+            "action": "Search in table",
+            "details": "Search @valera_real in column F, scan from row 13"
+          },
+          {
+            "step": 4,
+            "action": "Search result",
+            "outcomes": {
+              "found": {
+                "actions": [
+                  "Remember row number (e.g., 16)",
+                  "Grant access",
+                  "Show main menu"
+                ]
+              },
+              "not_found": {
+                "actions": [
+                  "Show error",
+                  "Message: You are not in the table",
+                  "Instruction: Contact admin",
+                  "Access denied"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      
+      "stage_3_shift_booking": {
+        "name": "Shift Booking",
+        "steps": [
+          {
+            "step": 1,
+            "name": "Select Action",
+            "user_action": "Click 📅 Book shift",
+            "bot_reaction": [
+              "Check user found in table",
+              "Get available dates from map",
+              "Format date buttons",
+              "Show date selection menu"
+            ]
+          },
+          {
+            "step": 2,
+            "name": "Select Date",
+            "user_sees": [
+              "📅 16.03 (Mon)",
+              "📅 17.03 (Tue)",
+              "📅 29.03 (Sun)",
+              "❌ Cancel"
+            ],
+            "user_action": "Select 📅 29.03 (Sun)",
+            "bot_reaction": [
+              "Extract date: 29.03",
+              "Check date exists in map",
+              "Save selection to memory",
+              "Check available salons for date",
+              "Format salon buttons",
+              "Show salon selection menu"
+            ]
+          },
+          {
+            "step": 3,
+            "name": "Select Salon",
+            "user_sees": [
+              "🏢 Sokho",
+              "🎪 Lub",
+              "💄 Barbie",
+              "👑 Imp",
+              "🏡 Dacha",
+              "❌ Back"
+            ],
+            "user_action": "Select 🎪 Lub",
+            "bot_reaction": [
+              "Check salon available for date",
+              "Save salon selection",
+              "Lookup: date 29.03 + salon Lub → column FD",
+              "Get user row (e.g., 16)",
+              "Form cell address: FD16",
+              "Check cell FD16 content"
+            ],
+            "occupancy_check": {
+              "if_empty": "Show time selection menu",
+              "if_occupied": {
+                "message": "Already booked: 23-11",
+                "action": "Offer different date/salon",
+                "return_to": "date_selection"
+              }
+            }
+          },
+          {
+            "step": 4,
+            "name": "Select Time",
+            "user_sees": [
+              "13-22",
+              "22-7",
+              "13-7",
+              "13-21",
+              "23-11",
+              "❌ Back"
+            ],
+            "user_action": "Select 23-11",
+            "bot_reaction": [
+              "Save selected time",
+              "Get from memory: row=16, column=FD, time=23-11",
+              "Form cell address: FD16",
+              "Write 23-11 to cell FD16 in Google Sheets",
+              "Get write confirmation",
+              "Show success message"
+            ],
+            "success_message": {
+              "text": "✅ Shift booked!",
+              "details": {
+                "date": "29.03",
+                "salon": "🎪 Lub",
+                "time": "23-11",
+                "cell": "FD16"
+              }
+            },
+            "final_actions": [
+              "Clear memory (reset state)",
+              "Return to main menu"
+            ]
+          }
+        ]
+      },
+      
+      "stage_4_view_shifts": {
+        "name": "View My Shifts",
+        "trigger": "Click 📋 My shifts",
+        "bot_logic": [
+          {
+            "step": 1,
+            "action": "Find employee",
+            "details": "Search username in column F, find row (e.g., 16)"
+          },
+          {
+            "step": 2,
+            "action": "Read row",
+            "details": "Load entire row 16, get 100+ cells"
+          },
+          {
+            "step": 3,
+            "action": "Analyze cells",
+            "details": "For each date in map, for each salon, check value"
+          },
+          {
+            "step": 4,
+            "action": "Example check",
+            "example": {
+              "date_16_03": {
+                "Sokho_AD16": "empty → skip",
+                "Lub_AF16": "empty → skip"
+              },
+              "date_29_03": {
+                "Sokho_FC16": "empty → skip",
+                "Lub_FD16": "23-11 → ADD!"
+              }
+            }
+          },
+          {
+            "step": 5,
+            "action": "Format list",
+            "example": [
+              {
+                "date": "29.03",
+                "salon": "🎪 Lub",
+                "time": "23-11"
+              },
+              {
+                "date": "16.03",
+                "salon": "🏢 Sokho",
+                "time": "13-21"
+              }
+            ]
+          },
+          {
+            "step": 6,
+            "action": "Output to user",
+            "message": "📋 Your shifts:\n\n📅 29.03 | 🎪 Lub | 23-11\n📅 16.03 | 🏢 Sokho | 13-21\n\nTotal: 2 shifts"
+          }
+        ]
+      },
+      
+      "stage_5_update_structure": {
+        "name": "Update Structure (Admin)",
+        "situation": "Admin changed dates in table",
+        "admin_actions": [
+          "Open Google Sheets",
+          "Change date 16.03 → 01.04 in cell AD4",
+          "Change other dates",
+          "Send command: /scan_table"
+        ],
+        "bot_reaction": [
+          {
+            "step": 1,
+            "action": "Check permissions",
+            "logic": "If not admin → deny, If admin → continue"
+          },
+          {
+            "step": 2,
+            "action": "Rescan",
+            "details": [
+              "Read header row again",
+              "Find all dates (now new ones)",
+              "Rebuild structure map"
+            ]
+          },
+          {
+            "step": 3,
+            "action": "Update memory",
+            "example": {
+              "was": "16.03 → AD",
+              "now": "01.04 → AD"
+            }
+          },
+          {
+            "step": 4,
+            "action": "Confirmation",
+            "message": "✅ Table scanned!\n\n📅 Dates found: 14\n🏢 Salons found: 70\n\nDates: 01.04, 02.04, ..., 14.04"
+          },
+          {
+            "step": 5,
+            "action": "Ready",
+            "details": "Bot works with new dates, nothing else needed"
+          }
+        ]
+      }
+    },
+    
+    "data_structures": {
+      "in_memory": {
+        "schedule_map": {
+          "description": "Date → Salon → Column mapping",
+          "example": {
+            "16.03": {
+              "🏢 Сохо": "AD",
+              "🎪 Луб": "AF",
+              "💄 Барби": "AH",
+              "👑 Имп": "AJ",
+              "🏡 Дача": "AL"
+            },
+            "17.03": {
+              "🏢 Сохо": "AN",
+              "🎪 Луб": "AP"
+            }
+          }
+        },
+        
+        "user_state": {
+          "description": "Current user session data",
+          "example": {
+            "user_id": 123456789,
+            "username": "@valera_real",
+            "row": 16,
+            "current_state": "date_selection",
+            "selected_date": "29.03",
+            "selected_salon": "🎪 Луб"
+          }
+        },
+        
+        "available_dates": {
+          "description": "List of all available dates",
+          "example": ["16.03", "17.03", "18.03", "29.03"]
+        }
+      },
+      
+      "table_structure": {
+        "left_part": {
+          "description": "Employee data",
+          "rows": "13+",
+          "columns": {
+            "C": "Name",
+            "D": "Phone",
+            "F": "Telegram username (@...)"
+          }
+        },
+        
+        "right_part": {
+          "description": "Schedule",
+          "columns": "AD+",
+          "headers": {
+            "rows_1_5": "Headers",
+            "row_1": "Day of week (Monday, Tuesday...)",
+            "row_2": "Salon names (Sokho, Lub...)",
+            "row_3": "Dates (16.03, 17.03...)"
+          },
+          "rows_13_plus": "Shift records"
+        }
+      }
+    },
+    
+    "data_flows": {
+      "booking_flow": {
+        "description": "Data flow during booking",
+        "steps": [
+          "Telegram (user)",
+          "Message: 23-11",
+          "Telegram Bot API",
+          "Message handler",
+          "Check state: time_selection",
+          "Access state memory",
+          "Get: username=@valera_real, row=16, date=29.03, salon=🎪 Lub, time=23-11",
+          "Access schedule map",
+          "Find: schedule_map[29.03][🎪 Lub] = FD",
+          "Form address: FD16",
+          "Google Sheets API",
+          "Write: FD16 = 23-11",
+          "Confirmation from Google",
+          "Format response",
+          "Telegram Bot API",
+          "Telegram (user)",
+          "Message: ✅ Shift booked!"
+        ]
+      },
+      
+      "scanning_flow": {
+        "description": "Data flow during scanning",
+        "steps": [
+          "Command: /scan_table",
+          "Check admin permissions",
+          "Request to Google Sheets",
+          "Read range: AD1:FM5",
+          "Analyze headers",
+          "For each cell: check if contains date, extract date, determine column, find salon name above, add to map",
+          "Build structure",
+          "Map: 01.04 → Sokho → AD, 01.04 → Lub → AF",
+          "Save to memory",
+          "Calculate statistics",
+          "Dates count: 14, Salons count: 70",
+          "Format report",
+          "Response to admin"
+        ]
+      }
+    },
+    
+    "algorithms": {
+      "find_dates_in_headers": {
+        "input": "Header cells range",
+        "steps": [
+          "For each header row:",
+          "  For each cell in row:",
+          "    Read value",
+          "    Check if matches date format (DD.MM)",
+          "    If matches:",
+          "      Extract date (first 5 chars)",
+          "      Calculate column number",
+          "      Convert to letter (30 → AD)",
+          "      Save pair: date → column",
+          "Return found dates list"
+        ],
+        "output": "List of dates with coordinates"
+      },
+      
+      "find_salons_for_date": {
+        "input": ["All headers", "Date position (row, column)"],
+        "steps": [
+          "Create salon names list: Sokho, Lub, Barbie, Imp, Dacha",
+          "For each row ABOVE date (top to bottom):",
+          "  Read cell value",
+          "  For each salon name:",
+          "    Check if name contained in cell",
+          "    If contained:",
+          "      Add to result: salon → column",
+          "      Break search for this salon",
+          "Return found salons"
+        ],
+        "output": "Dictionary: salon → column"
+      },
+      
+      "check_cell_occupancy": {
+        "input": "Cell address (e.g., FD16)",
+        "steps": [
+          "Access Google Sheets",
+          "Read cell value",
+          "Check:",
+          "  Cell exists?",
+          "  Value not empty?",
+          "  Value not only spaces?",
+          "If all checks passed:",
+          "  Return: Occupied + value",
+          "Else:",
+          "  Return: Free"
+        ],
+        "output": "Occupancy status"
+      },
+      
+      "collect_all_employee_shifts": {
+        "input": "Employee username",
+        "steps": [
+          "Find employee row:",
+          "  Search username in column F",
+          "  Remember row number",
+          "Read entire row:",
+          "  Load all cell values",
+          "Create empty shifts list",
+          "For each date in schedule map:",
+          "  For each salon in this date:",
+          "    Get salon column",
+          "    Convert column letter to number",
+          "    Get value from row at this number",
+          "    If value not empty:",
+          "      Create shift record: Date, Salon, Time",
+          "      Add to list",
+          "Sort shifts by date",
+          "Return shifts list"
+        ],
+        "output": "List of all employee shifts"
+      }
+    },
+    
+    "states": {
+      "diagram": {
+        "START": "MAIN_MENU",
+        "MAIN_MENU": {
+          "on_book": "DATE_SELECT",
+          "on_view": "instant_response",
+          "on_help": "instant_response"
+        },
+        "DATE_SELECT": {
+          "on_valid_date": "SALON_SELECT",
+          "on_cancel": "MAIN_MENU",
+          "on_invalid": "repeat_request"
+        },
+        "SALON_SELECT": {
+          "on_valid_salon": "TIME_SELECT",
+          "on_back": "DATE_SELECT",
+          "on_occupied": "message + DATE_SELECT"
+        },
+        "TIME_SELECT": {
+          "on_valid_time": "COMPLETE",
+          "on_back": "SALON_SELECT"
+        },
+        "COMPLETE": {
+          "action": "write_to_table",
+          "result": "success/error_message",
+          "next": "MAIN_MENU"
+        }
+      },
+      
+      "descriptions": {
+        "MAIN_MENU": {
+          "waiting_for": "Action selection",
+          "transitions": {
+            "Book shift": "DATE_SELECT",
+            "My shifts": "instant_response",
+            "Help": "instant_response"
+          }
+        },
+        "DATE_SELECT": {
+          "waiting_for": "Date selection from list",
+          "data": "Available dates from map",
+          "transitions": {
+            "Valid date": "SALON_SELECT",
+            "Cancel": "MAIN_MENU",
+            "Invalid": "repeat_request"
+          }
+        },
+        "SALON_SELECT": {
+          "waiting_for": "Salon selection",
+          "data": "Salons for selected date",
+          "check": "Already booked?",
+          "transitions": {
+            "Valid salon": "TIME_SELECT",
+            "Back": "DATE_SELECT",
+            "Occupied": "message + DATE_SELECT"
+          }
+        },
+        "TIME_SELECT": {
+          "waiting_for": "Shift time selection",
+          "data": "Available times list",
+          "transitions": {
+            "Valid time": "COMPLETE",
+            "Back": "SALON_SELECT"
+          }
+        },
+        "COMPLETE": {
+          "action": "Write to table",
+          "result": "Success/error message",
+          "transition": "MAIN_MENU"
+        }
+      }
+    },
+    
+    "permissions": {
+      "roles": {
+        "employee": {
+          "conditions": [
+            "Exists in table (column F)",
+            "Username matches"
+          ],
+          "allowed": [
+            "✅ Book shifts",
+            "✅ View own shifts",
+            "✅ Cancel booking (if implemented)"
+          ],
+          "forbidden": [
+            "❌ View others shifts",
+            "❌ Update structure",
+            "❌ Add employees"
+          ]
+        },
+        
+        "admin": {
+          "conditions": [
+            "Telegram ID matches ADMIN_ID"
+          ],
+          "allowed": [
+            "✅ All employee permissions",
+            "✅ Command /scan_table",
+            "✅ Command /add_user",
+            "✅ Command /all_shifts",
+            "✅ View statistics"
+          ]
+        }
+      }
+    },
+    
+    "error_handling": {
+      "error_types": {
+        "E001": {
+          "name": "User not found",
+          "cause": "username absent in column F",
+          "reaction": [
+            "Show error message",
+            "Show username for verification",
+            "Instruction to contact admin",
+            "Do not start booking process"
+          ]
+        },
+        
+        "E002": {
+          "name": "Cell occupied",
+          "cause": "Cell already has value",
+          "reaction": [
+            "Show current value",
+            "Offer to select different",
+            "Return to date selection",
+            "Do not write"
+          ]
+        },
+        
+        "E003": {
+          "name": "Date not in map",
+          "cause": "Admin changed dates, bot not updated",
+          "reaction": [
+            "Show message",
+            "Offer admin to run /scan_table",
+            "Or auto-update"
+          ]
+        },
+        
+        "E004": {
+          "name": "Google API error",
+          "cause": "Internet or access problems",
+          "reaction": [
+            "Log error",
+            "Show Technical error",
+            "Offer to try later",
+            "Notify admin"
+          ]
+        },
+        
+        "E005": {
+          "name": "Session timeout",
+          "cause": "User not responding for long time",
+          "reaction": [
+            "Reset state",
+            "Clear memory",
+            "Return to main menu"
+          ]
+        }
+      }
+    },
+    
+    "processes": {
+      "daily_process": {
+        "morning": [
+          "Admin checks date relevance",
+          "If changed → /scan_table",
+          "Bot updates map",
+          "Employees start booking"
+        ],
+        "day": [
+          "Employees book via bot",
+          "Bot checks occupancy",
+          "Writes to table",
+          "Table updates in real-time"
+        ],
+        "evening": [
+          "Admin checks statistics",
+          "/all_shifts for control",
+          "Manual correction if needed"
+        ]
+      },
+      
+      "schedule_change_process": {
+        "scenario": "New week",
+        "steps": {
+          "preparation_admin": [
+            "Open Google Sheets",
+            "Change dates in headers",
+            "Save"
+          ],
+          "update_bot": [
+            "Admin sends /scan_table",
+            "Bot scans headers",
+            "Finds new dates",
+            "Rebuilds map"
+          ],
+          "verification": [
+            "Admin checks output",
+            "Confirms all dates found",
+            "Ready to work"
+          ],
+          "operation": [
+            "Employees see new dates",
+            "Book as usual",
+            "Nothing else needed"
+          ]
+        }
+      }
+    },
+    
+    "validation_checkpoints": {
+      "before_booking": {
+        "checks": [
+          "✅ User found in table?",
+          "✅ Date exists in map?",
+          "✅ Salon available for date?",
+          "✅ Cell free?",
+          "✅ Time valid?",
+          "✅ Google connection active?"
+        ],
+        "if_all_passed": "Write"
+      },
+      
+      "after_scanning": {
+        "checks": [
+          "✅ Dates found?",
+          "✅ Each date has salons?",
+          "✅ All columns defined?",
+          "✅ No duplicates?"
+        ],
+        "if_failed": "Error + log"
+      }
+    },
+    
+    "scenarios": {
+      "scenario_A_successful_booking": {
+        "steps": [
+          "1. @valera_real presses /start",
+          "2. Bot: Hello! Select action",
+          "3. User: [📅 Book shift]",
+          "4. Bot: Select date (shows 14 buttons)",
+          "5. User: [📅 29.03 (Sun)]",
+          "6. Bot: Select salon (5 buttons)",
+          "7. User: [🎪 Lub]",
+          "8. Bot: Select time (5 options)",
+          "9. User: [23-11]",
+          "10. Bot: Check FD16 → empty, Write FD16 = 23-11, ✅ Shift booked!",
+          "11. Done"
+        ]
+      },
+      
+      "scenario_B_cell_occupied": {
+        "steps": [
+          "1. @valera_real: [📅 Book shift]",
+          "2. Bot: Select date",
+          "3. User: [📅 29.03 (Sun)]",
+          "4. Bot: Select salon",
+          "5. User: [🎪 Lub]",
+          "6. Bot: Check FD16, See: 13-7, ❌ Already booked: 13-11. Select different",
+          "7. User: [📅 28.03 (Sat)]",
+          "8. Continue booking on different date"
+        ]
+      },
+      
+      "scenario_C_update_dates": {
+        "steps": [
+          "1. Admin changes in table: AD4: 16.03 → 01.04, AN4: 17.03 → 02.04",
+          "2. Admin: /scan_table",
+          "3. Bot: Read AD4 → 01.04, Read AN4 → 02.04, Rebuild map, ✅ Found 14 dates: 01.04, 02.04, ..., 14.04",
+          "4. Now employees see new dates"
+        ]
+      }
+    },
+    
+    "final_workflow_diagram": {
+      "step_1": {
+        "name": "BOT STARTUP",
+        "process": "Scan → Map → Ready"
+      },
+      "step_2": {
+        "name": "IDENTIFICATION",
+        "process": "Search username → Row → Access"
+      },
+      "step_3": {
+        "name": "SELECT DATE",
+        "process": "Map → Dates list → User selection"
+      },
+      "step_4": {
+        "name": "SELECT SALON",
+        "process": "Map → Salons for date → Occupancy check"
+      },
+      "step_5": {
+        "name": "SELECT TIME",
+        "process": "Times list → Selection → Write to cell"
+      },
+      "step_6": {
+        "name": "CONFIRMATION",
+        "process": "Success → Message → Main menu"
+      }
+    },
+    
+    "conclusion": {
+      "understanding": [
+        "✅ How bot scans table",
+        "✅ How determines dates and salons",
+        "✅ How books shifts",
+        "✅ How handles errors",
+        "✅ How updates on changes"
+      ],
+      "status": "Ready for implementation! 🚀"
+    }
+  }
+}

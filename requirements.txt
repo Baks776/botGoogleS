@@ -1,0 +1,5 @@
+python-telegram-bot[job-queue]==21.7
+gspread==6.1.2
+google-auth==2.36.0
+google-auth-oauthlib==1.2.1
+python-dotenv==1.0.1
