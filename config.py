@@ -18,6 +18,8 @@ ADMIN_IDS: tuple[int, ...] = tuple(
 
 GOOGLE_CREDENTIALS_PATH = BASE_DIR / os.getenv("GOOGLE_SHEETS_CREDENTIALS_FILE", "credentials.json")
 SPREADSHEET_ID = os.getenv("SPREADSHEET_ID", "")
+WORKSHEET_NAME = os.getenv("WORKSHEET_NAME", "").strip()
+WORKSHEET_GID = os.getenv("WORKSHEET_GID", "").strip()
 
 # Table structure
 NAME_COLUMN = os.getenv("NAME_COLUMN", "C")
@@ -78,16 +80,16 @@ def set_users_range(range_str: str) -> bool:
         return False
 
 
-HEADERS_RANGE = os.getenv("HEADERS_RANGE", "AD1:FM5")
+HEADERS_RANGE = os.getenv("HEADERS_RANGE", "CV1:FM5")
 # Rows to scan for shifts (employee schedule block)
 SCHEDULE_DATA_ROWS = int(os.getenv("SCHEDULE_DATA_ROWS", "200"))
-TIME_SLOTS_STR = os.getenv("TIME_SLOTS", "13-22,22-7,13-7,13-21,23-11")
+TIME_SLOTS_STR = os.getenv("TIME_SLOTS", "13-22,22-7,21-7,18-7,13-7,13-21,23-11")
 TIME_SLOTS = [s.strip() for s in TIME_SLOTS_STR.split(",") if s.strip()]
 
 # Заливка ячеек смен (RGB 0–1 для Google Sheets API)
 _PURPLE = (1.0, 0.0, 1.0)      # #ff00ff: 13-22, 11-22, 11-23
 _GREEN = (0.0, 1.0, 0.0)       # #00ff00: 13-7
-_LIGHT_BLUE = (163/255, 198/255, 244/255)  # #a3c6f4: 22-7, 22-11
+_LIGHT_BLUE = (163/255, 198/255, 244/255)  # #a3c6f4: 22-7, 22-11, 21-7, 18-7
 
 SHIFT_CELL_BACKGROUND: dict[str, tuple[float, float, float]] = {
     "13-22": _PURPLE,
@@ -95,6 +97,8 @@ SHIFT_CELL_BACKGROUND: dict[str, tuple[float, float, float]] = {
     "11-23": _PURPLE,
     "22-7": _LIGHT_BLUE,
     "22-11": _LIGHT_BLUE,
+    "21-7": _LIGHT_BLUE,
+    "18-7": _LIGHT_BLUE,
     "23-11": _LIGHT_BLUE,
     "13-7": _GREEN,
 }
@@ -110,12 +114,15 @@ SALON_ALIASES = {
     "lub": ("", "Луб", "луб", "лубянка"),
     "barbie": ("", "Барби", "барби"),
     "imp": ("", "Имп", "имп", "империум"),
+    "neboskvod": ("", "Небосвод", "небосвод", "небо"),
 }
 
 # Сохо / Барби / Имп: 13-22, 13-7 всегда; 22-7 только пн, вт, ср, вс; чт, пт, сб — 22-11 (не 22-7).
 # Луб: свои слоты.
+# Небосвод: 21-7 всегда; чт, пт, сб — дополнительно 18-7.
 _WEEKDAY_NIGHT_22_7 = (0, 1, 2, 6)  # пн, вт, ср, вс
 _WEEKDAY_NIGHT_22_11 = (3, 4, 5)  # чт, пт, сб
+_WEEKDAY_NEBOSKVOD_18_7 = (3, 4, 5)  # чт, пт, сб
 
 SALON_SLOTS: dict[str, dict] = {
     "sokho": {"mode": "triple_night"},
@@ -124,6 +131,7 @@ SALON_SLOTS: dict[str, dict] = {
     "lub": {
         "slots": ["11-23", "23-11", "13-7"],
     },
+    "neboskvod": {"mode": "neboskvod"},
 }
 
 # Запись смен только в пт и сб; в эти дни доступны даты на ближайшую неделю
@@ -153,6 +161,25 @@ def is_booking_allowed() -> bool:
         return True
     from datetime import datetime
     return datetime.now().weekday() in BOOKING_WEEKDAYS
+
+
+def is_booking_weekday_date(date_str: str) -> bool:
+    """
+    Check that `date_str` (DD.MM) is a booking day (Fri/Sat).
+
+    The sheet dates have no year; we assume current year.
+    """
+    from datetime import datetime
+
+    try:
+        parts = (date_str or "").split(".")
+        if len(parts) != 2:
+            return False
+        day, month = int(parts[0]), int(parts[1])
+        year = datetime.now().year
+        return datetime(year, month, day).weekday() in BOOKING_WEEKDAYS
+    except (ValueError, IndexError):
+        return False
 
 
 def filter_dates_upcoming_week(all_dates: list[str]) -> list[str]:
@@ -220,6 +247,7 @@ def get_slots_for_salon_date(salon_display: str, date_str: str) -> list[str]:
     Слоты по салону и дате.
     Сохо/Барби/Имп: 13-22, 13-7; ночной слот — 22-7 (пн,вт,ср,вс) или 22-11 (чт,пт,сб).
     Луб: 11-23, 23-11, 13-7.
+    Небосвод: 21-7; чт–сб дополнительно 18-7.
     """
     key = _salon_key_from_display(salon_display)
     if not key or key not in SALON_SLOTS:
@@ -235,6 +263,13 @@ def get_slots_for_salon_date(salon_display: str, date_str: str) -> list[str]:
             result.insert(1, "22-7")
         elif wd in _WEEKDAY_NIGHT_22_11:
             result.insert(1, "22-11")
+        return result
+
+    if cfg.get("mode") == "neboskvod":
+        result = ["21-7"]
+        wd = _weekday_for_date_str(date_str)
+        if wd is not None and wd in _WEEKDAY_NEBOSKVOD_18_7:
+            result.insert(0, "18-7")
         return result
 
     return list(cfg.get("slots", []))

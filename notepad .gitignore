@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+credentials.json
+sdasd-490922-d59437956f00.json

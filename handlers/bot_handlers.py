@@ -1,6 +1,7 @@
 """Main bot handlers - start, booking flow, my shifts, admin."""
 import logging
 from telegram import Update
+from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from config import (
@@ -104,6 +105,15 @@ BOOKING_DISABLED = (
 )
 
 ADMIN_PANEL_TEXT = "Админ-панель. Выберите действие:"
+
+
+async def _safe_edit_message_text(query, text: str, **kwargs) -> None:
+    """edit_message_text, игнорируя 'Message is not modified'."""
+    try:
+        await query.edit_message_text(text, **kwargs)
+    except BadRequest as e:
+        if "Message is not modified" not in str(e):
+            raise
 
 
 # --- Handlers ---
@@ -392,7 +402,8 @@ async def _handle_admin_panel(query) -> None:
     if not _is_admin(query.from_user.id):
         await query.edit_message_text("Доступ запрещён.")
         return
-    await query.edit_message_text(
+    await _safe_edit_message_text(
+        query,
         ADMIN_PANEL_TEXT,
         reply_markup=admin_menu_keyboard(),
     )
@@ -408,14 +419,18 @@ async def _handle_admin_action(query, data: str, context: ContextTypes.DEFAULT_T
     admin_kb = lambda: admin_menu_keyboard()
 
     if action == "back":
-        # Возврат: если админ в таблице — в главное меню, иначе просто закрыть админку
+        # Возврат: если админ в таблице — в главное меню, иначе закрыть админку
         row = _user_manager.find_employee_row(_username_from_query(query))
         if row is not None:
             state = _state_store.get(query.from_user.id, _username_from_query(query))
             state.row = row
-            await query.edit_message_text(MAIN_MENU_TEXT, reply_markup=main_menu_keyboard(is_admin=True))
+            await _safe_edit_message_text(
+                query, MAIN_MENU_TEXT, reply_markup=main_menu_keyboard(is_admin=True)
+            )
         else:
-            await query.edit_message_text(ADMIN_PANEL_TEXT, reply_markup=admin_kb())
+            await _safe_edit_message_text(
+                query, "Админ-панель закрыта. /admin — открыть снова."
+            )
         return
 
     if action == "scan":
@@ -486,7 +501,7 @@ async def _handle_admin_action(query, data: str, context: ContextTypes.DEFAULT_T
         )
         return
 
-    await query.edit_message_text(ADMIN_PANEL_TEXT, reply_markup=admin_kb())
+    await _safe_edit_message_text(query, ADMIN_PANEL_TEXT, reply_markup=admin_kb())
 
 
 async def _handle_my_shifts(query) -> None:

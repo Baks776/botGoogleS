@@ -9,6 +9,8 @@ from google.oauth2.service_account import Credentials
 from config import (
     GOOGLE_CREDENTIALS_PATH,
     SPREADSHEET_ID,
+    WORKSHEET_NAME,
+    WORKSHEET_GID,
 )
 
 logger = logging.getLogger(__name__)
@@ -34,8 +36,16 @@ class SheetsService:
             )
             self._client = gspread.authorize(creds)
             spreadsheet = self._client.open_by_key(SPREADSHEET_ID)
-            self._sheet = spreadsheet.sheet1
-            logger.info("Connected to Google Sheets successfully")
+            if WORKSHEET_GID:
+                self._sheet = spreadsheet.get_worksheet_by_id(int(WORKSHEET_GID))
+            elif WORKSHEET_NAME:
+                self._sheet = spreadsheet.worksheet(WORKSHEET_NAME)
+            else:
+                self._sheet = spreadsheet.sheet1
+            logger.info(
+                "Connected to Google Sheets successfully (sheet=%s)",
+                getattr(self._sheet, "title", "?"),
+            )
             return True
         except Exception as e:
             logger.exception("Failed to connect to Google Sheets: %s", e)
